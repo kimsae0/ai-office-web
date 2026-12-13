@@ -648,7 +648,7 @@
       // 사용자가 회의 중에 남긴 의견: 오른쪽 사용자 말풍선(🙋 중간 의견).
       if (isInterjection(item)) {
         var interjectWrap = el("div", "bubble-wrap");
-        interjectWrap.appendChild(el("span", "name-tag is-interjection", "🙋 중간 의견"));
+        interjectWrap.appendChild(el("span", "name-tag is-interjection", "🙋‍♀️ 중간 의견"));
         interjectWrap.appendChild(el("div", "bubble user is-interjection", item.message || ""));
         interjectWrap.appendChild(
           metaRow(

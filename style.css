@@ -599,6 +599,92 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* 진행 중인 회의에 끼어들기 바 */
+.interject-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 10px 12px calc(10px + var(--safe-bottom));
+  border-radius: var(--radius-md);
+  border: 1px solid #f0d97a;
+  background: rgba(255, 251, 226, 0.96);
+  backdrop-filter: saturate(1.2) blur(8px);
+  box-shadow: 0 -2px 14px rgba(23, 24, 26, 0.06);
+}
+
+.interject-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.interject-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6b5a00;
+}
+
+.interject-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.interject-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1px solid #e8dba6;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.interject-input::placeholder {
+  color: #b0a888;
+}
+.interject-input:focus {
+  outline: none;
+  border-color: var(--kakao);
+  box-shadow: 0 0 0 3px rgba(254, 229, 0, 0.4);
+}
+
+.interject-send {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--kakao);
+  color: var(--kakao-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+}
+.interject-send:disabled {
+  filter: grayscale(0.35);
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.interject-bar .hint {
+  margin: 0;
+  min-height: 0;
+}
+
+/* 사용자 끼어들기 말풍선 */
+.bubble.user.is-interjection {
+  background: #fff6c9;
+  border: 1px dashed #e6cd63;
+}
+
+.name-tag.is-interjection {
+  color: #7a6100;
+}
+
 /* 2턴 이후 중계문: 가운데 한 줄 배지 */
 .relay-line {
   align-self: center;

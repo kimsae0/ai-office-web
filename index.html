@@ -107,6 +107,26 @@
             <button id="toggle-clean" class="ghost-btn" type="button" aria-pressed="false">정리</button>
           </div>
           <div id="chat-log" class="chat-log" aria-live="polite"></div>
+
+          <!-- 진행 중인 자동 회의에 끼어들기 -->
+          <form id="interject-form" class="interject-bar" autocomplete="off" hidden>
+            <div class="interject-head">
+              <span class="interject-title">💬 진행 중인 회의에 끼어들기</span>
+              <span id="interject-badge" class="badge meeting"></span>
+            </div>
+            <div class="interject-row">
+              <input
+                id="interject-input"
+                class="interject-input"
+                type="text"
+                maxlength="8000"
+                placeholder="회의에 전할 의견을 적어 주세요 (예: 예산은 15만 원까지)"
+                aria-label="회의에 끼어들 내용"
+              />
+              <button id="interject-btn" class="interject-send" type="submit">보내기</button>
+            </div>
+            <p id="interject-status" class="hint small" role="status"></p>
+          </form>
         </section>
       </main>
     </section>

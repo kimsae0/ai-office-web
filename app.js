@@ -85,6 +85,11 @@
     return source === "pickle" ? AGENTS.pickle : AGENTS.muse;
   }
 
+  // 사용자가 회의 중에 끼워 넣은 발화(🙋 중간 의견).
+  function isInterjection(item) {
+    return item.kind === "interjection" || item.source === "user";
+  }
+
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -625,8 +630,10 @@
     var wasNearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
     clear(log);
 
+    renderInterjectBar();
+
     var items = state.feed.filter(function (item) {
-      if (state.clean && item.status === "done") return false;
+      if (state.clean && item.status === "done" && !isInterjection(item)) return false;
       return true;
     });
 
@@ -638,6 +645,26 @@
     }
 
     items.forEach(function (item) {
+      // 사용자가 회의 중에 남긴 의견: 오른쪽 사용자 말풍선(🙋 중간 의견).
+      if (isInterjection(item)) {
+        var interjectWrap = el("div", "bubble-wrap");
+        interjectWrap.appendChild(el("span", "name-tag is-interjection", "🙋 중간 의견"));
+        interjectWrap.appendChild(el("div", "bubble user is-interjection", item.message || ""));
+        interjectWrap.appendChild(
+          metaRow(
+            fmtTime(item.created_at),
+            item.meeting_id
+              ? "회의 " + Number(item.turn_index || 1) + "/" + Number(item.max_turns || 1)
+              : "",
+            "meeting"
+          )
+        );
+        var interjectMsg = el("div", "msg from-user");
+        interjectMsg.appendChild(interjectWrap);
+        log.appendChild(interjectMsg);
+        return;
+      }
+
       var parsed = parseMeeting(item.message || "");
       var isMeetingItem = Boolean(item.meeting_id) || Boolean(parsed);
       var turn = parsed ? parsed.turn : Number(item.turn_index || 1);
@@ -692,7 +719,7 @@
     });
 
     var pendingItem = items.filter(function (item) {
-      return item.status !== "done";
+      return item.status !== "done" && !isInterjection(item);
     })[0];
     if (pendingItem) {
       var waitingLine = el("div", "progress-line");
@@ -708,9 +735,124 @@
     }
   }
 
+  // ------------------------------------------------------------------ 회의 중 끼어들기
+  function activeMeeting() {
+    var map = {};
+    (state.feed || []).forEach(function (item) {
+      var id = item.meeting_id;
+      if (!id) return;
+      var entry = map[id];
+      if (!entry) {
+        entry = map[id] = {
+          id: id,
+          turn: 0,
+          seq: -1,
+          pending: false,
+          turnsLeft: 0,
+          maxTurns: 1,
+        };
+      }
+      if (item.status !== "done") entry.pending = true;
+      if (isInterjection(item)) return;
+      var turn = Number(item.turn_index || 1);
+      var seq = Number(item.seq || 0);
+      if (turn > entry.turn || (turn === entry.turn && seq >= entry.seq)) {
+        entry.turn = turn;
+        entry.seq = seq;
+        entry.maxTurns = Number(item.max_turns || 1);
+        entry.turnsLeft = Number(item.turns_left || 0);
+      }
+    });
+    var active = null;
+    Object.keys(map).forEach(function (id) {
+      var entry = map[id];
+      // 진행 중 = 아직 답하지 않은 턴이 있거나, 마지막 턴에 남은 턴이 있을 때.
+      if (!entry.pending && entry.turnsLeft <= 0) return;
+      if (!active || entry.seq > active.seq) active = entry;
+    });
+    return active;
+  }
+
+  function renderInterjectBar() {
+    var form = $("interject-form");
+    if (!form) return;
+    var meeting = activeMeeting();
+    if (!meeting) {
+      form.hidden = true;
+      form.removeAttribute("data-meeting-id");
+      return;
+    }
+    form.hidden = false;
+    form.setAttribute("data-meeting-id", meeting.id);
+    $("interject-badge").textContent = "회의 " + meeting.turn + "/" + meeting.maxTurns;
+    $("interject-input").disabled = false;
+    $("interject-btn").disabled = false;
+  }
+
+  function setInterjectStatus(message, isError) {
+    var status = $("interject-status");
+    status.textContent = message || "";
+    status.style.color = isError ? "var(--danger)" : "";
+  }
+
+  async function submitInterject(event) {
+    event.preventDefault();
+    var form = $("interject-form");
+    var input = $("interject-input");
+    var button = $("interject-btn");
+    var text = input.value.trim();
+    if (!text) {
+      setInterjectStatus("전할 의견을 먼저 적어 주세요.", true);
+      input.focus();
+      return;
+    }
+
+    var meetingId = form.getAttribute("data-meeting-id");
+    if (!meetingId) {
+      var meeting = activeMeeting();
+      meetingId = meeting ? meeting.id : null;
+    }
+    if (!meetingId) {
+      setInterjectStatus("지금은 진행 중인 회의가 없어요.", true);
+      renderInterjectBar();
+      return;
+    }
+
+    button.disabled = true;
+    setInterjectStatus("전달하는 중…", false);
+    try {
+      var data = await api("/api/muse-chat/interject", {
+        method: "POST",
+        body: { message: text, meeting_id: meetingId },
+      });
+      input.value = "";
+      setInterjectStatus(
+        "회의 " +
+          Number(data.turn_index || 1) +
+          "/" +
+          Number(data.max_turns || 1) +
+          "에 의견을 전달했어요.",
+        false
+      );
+      await refreshFeed();
+    } catch (caught) {
+      setInterjectStatus(caught.message || "전달하지 못했어요.", true);
+      if (caught.status === 404 || caught.status === 429) {
+        try {
+          await refreshFeed();
+        } catch (ignored) {
+          /* 새로고침 실패는 위 상태 문구로 충분하다 */
+        }
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   // ------------------------------------------------------------------ 이벤트
   function bindEvents() {
     $("send-form").addEventListener("submit", sendInstruction);
+    $("interject-form").addEventListener("submit", submitInterject);
     $("logout-btn").addEventListener("click", signOut);
 
     $("tab-btn-direct").addEventListener("click", function () {

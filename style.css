@@ -74,6 +74,7 @@ body {
   color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.45;
+  text-align: left;
 }
 .notice-error {
   background: #fdecea;
@@ -540,6 +541,7 @@ button {
   line-height: 1.52;
   white-space: pre-wrap;
   word-break: break-word;
+  text-align: left;
   box-shadow: 0 1px 1px rgba(23, 24, 26, 0.04);
 }
 .bubble.user {

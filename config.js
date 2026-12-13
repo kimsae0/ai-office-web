@@ -13,6 +13,6 @@
  *    예: "https://ai-office-relay.onrender.com"
  */
 window.AI_OFFICE_CONFIG = {
-  GOOGLE_CLIENT_ID: "",
-  RELAY_API: "",
+  GOOGLE_CLIENT_ID: "823794622089-ttc8haf927kopvgstg0mf3ha2hp6mkeq.apps.googleusercontent.com",
+  RELAY_API: "https://ai-office-relay-uvir.onrender.com",
 };

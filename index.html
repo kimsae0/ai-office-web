@@ -51,6 +51,9 @@
         <button id="tab-btn-room" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-room">
           💬 에이전트 채팅방
         </button>
+        <button id="tab-btn-agenda" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-agenda">
+          🗂 안건 <span id="agenda-badge" class="counter">0</span>
+        </button>
       </nav>
 
       <main class="content">
@@ -72,6 +75,7 @@
                 <div id="mode-pills" class="pills" role="radiogroup" aria-label="방식 선택">
                   <button class="pill is-active" type="button" data-mode="single" role="radio" aria-checked="true">💬 1회 질문</button>
                   <button class="pill" type="button" data-mode="meeting" role="radio" aria-checked="false">🔄 자동 회의</button>
+                  <button class="pill" type="button" data-mode="triple" role="radio" aria-checked="false">👥 셋 다 (9자리)</button>
                 </div>
                 <div id="turn-pills" class="pills turn-pills" role="radiogroup" aria-label="회의 턴 수" hidden>
                   <button class="pill pill-turn is-active" type="button" data-turns="4" role="radio" aria-checked="true">4턴</button>
@@ -85,6 +89,15 @@
             <div class="field">
               <label class="field-label" for="message-input">지시 내용</label>
               <textarea id="message-input" class="textarea" rows="4" maxlength="8000" placeholder="오늘 정리할 일을 적어 주세요"></textarea>
+            </div>
+
+            <div class="field">
+              <span class="field-label">파일 요약 <span class="hint small">(3줄 요약을 지시에 붙여 보냅니다)</span></span>
+              <div id="drop-zone" class="dropzone" tabindex="0" role="button" aria-label="파일 끌어다 놓기">
+                <span class="dropzone-text">파일을 끌어다 놓거나 눌러서 고르세요 · 텍스트는 앞 3줄을 요약으로 씁니다</span>
+                <input id="file-input" class="file-input" type="file" multiple />
+              </div>
+              <ul id="attach-list" class="attach-list"></ul>
             </div>
 
             <button id="send-btn" class="primary-btn" type="submit">보내기</button>
@@ -127,6 +140,40 @@
             </div>
             <p id="interject-status" class="hint small" role="status"></p>
           </form>
+        </section>
+        <!-- 탭 3: 안건 -->
+        <section id="tab-agenda" class="panel" role="tabpanel" aria-labelledby="tab-btn-agenda" hidden>
+          <form id="agenda-form" class="card agenda-form" autocomplete="off">
+            <div class="field">
+              <label class="field-label" for="agenda-title">안건 추가</label>
+              <input id="agenda-title" class="input" type="text" maxlength="200" placeholder="안건 제목 (예: 연말 캠핑 자리 확정)" />
+            </div>
+            <div class="field">
+              <input id="agenda-note" class="input" type="text" maxlength="1000" placeholder="메모(선택)" />
+            </div>
+            <button id="agenda-add" class="primary-btn" type="submit">안건 올리기</button>
+            <p id="agenda-status-msg" class="hint small" role="status"></p>
+          </form>
+
+          <div class="agenda-toolbar">
+            <div id="agenda-filters" class="pills" role="radiogroup" aria-label="안건 필터">
+              <button class="pill is-active" type="button" data-filter="all" role="radio" aria-checked="true">전체</button>
+              <button class="pill" type="button" data-filter="todo" role="radio" aria-checked="false">대기</button>
+              <button class="pill" type="button" data-filter="doing" role="radio" aria-checked="false">진행</button>
+              <button class="pill" type="button" data-filter="done" role="radio" aria-checked="false">완료</button>
+            </div>
+            <label class="start-mode">
+              회의 방식
+              <select id="agenda-start-mode" class="select">
+                <option value="triple:6">셋 다 · 9자리(6턴+3라운드)</option>
+                <option value="duel:6">뮤즈·피클 · 6턴</option>
+                <option value="duel:4">뮤즈·피클 · 4턴</option>
+              </select>
+            </label>
+          </div>
+
+          <p id="agenda-empty" class="empty">아직 안건이 없어요. 회의로 다룰 일을 안건으로 올려 두면 바로 회의를 걸 수 있어요.</p>
+          <ul id="agenda-list" class="agenda-list"></ul>
         </section>
       </main>
     </section>

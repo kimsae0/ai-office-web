@@ -24,6 +24,7 @@
   var AGENTS = {
     pickle: { key: "pickle", name: "피클 AI", glyph: "ㅍ" },
     muse: { key: "muse", name: "메타 뮤즈", glyph: "뮤" },
+    chatgpt: { key: "chatgpt", name: "ChatGPT", glyph: "G" },
   };
 
   var state = {
@@ -35,6 +36,10 @@
     clean: false,
     feed: [],
     replies: [],
+    meetings: [],
+    agendas: [],
+    agendaFilter: "all",
+    attachments: [],
     pendingSends: [],
     acked: {},
     pollTimer: null,
@@ -82,12 +87,19 @@
   }
 
   function agentFor(source) {
-    return source === "pickle" ? AGENTS.pickle : AGENTS.muse;
+    if (source === "pickle") return AGENTS.pickle;
+    if (source === "chatgpt") return AGENTS.chatgpt;
+    return AGENTS.muse;
   }
 
   // 사용자가 회의 중에 끼워 넣은 발화(🙋 중간 의견).
   function isInterjection(item) {
     return item.kind === "interjection" || item.source === "user";
+  }
+
+  // 뮤즈 브리지가 올린 ChatGPT 발언(셋 다 회의 3라운드).
+  function isChatGPT(item) {
+    return item.source === "chatgpt" || item.kind === "chatgpt";
   }
 
   function el(tag, className, text) {
@@ -187,7 +199,8 @@
       document.documentElement.removeAttribute("data-wide");
     }
     applyComposerState();
-    switchTab(state.mode === "meeting" ? "room" : "direct");
+    renderAttachments();
+    switchTab(state.mode === "single" ? "direct" : "room");
   }
 
   function handleUnauthorized(message) {
@@ -328,19 +341,23 @@
 
   // ------------------------------------------------------------------ 탭
   function switchTab(name) {
-    var isDirect = name === "direct";
-    $("tab-direct").hidden = !isDirect;
-    $("tab-room").hidden = isDirect;
-    $("tab-btn-direct").classList.toggle("is-active", isDirect);
-    $("tab-btn-room").classList.toggle("is-active", !isDirect);
-    $("tab-btn-direct").setAttribute("aria-selected", isDirect ? "true" : "false");
-    $("tab-btn-room").setAttribute("aria-selected", isDirect ? "false" : "true");
+    var panels = { direct: "tab-direct", room: "tab-room", agenda: "tab-agenda" };
+    Object.keys(panels).forEach(function (key) {
+      var panel = $(panels[key]);
+      var button = $("tab-btn-" + key);
+      var active = key === name;
+      if (panel) panel.hidden = !active;
+      if (button) {
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-selected", active ? "true" : "false");
+      }
+    });
 
-    if (isDirect) {
+    if (name === "direct") {
       startPolling("direct");
       refreshReplies();
     } else {
-      startPolling("room");
+      startPolling(name);
       refreshFeed();
     }
   }
@@ -365,7 +382,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden || !state.token) return;
     if (state.pollKind === "direct") refreshReplies();
-    if (state.pollKind === "room") refreshFeed();
+    else if (state.pollKind) refreshFeed();
   });
 
   // ------------------------------------------------------------------ 입력 상태
@@ -401,6 +418,12 @@
     if (state.target === "both") {
       hint.textContent = "둘 다에게는 각각 1회 질문으로 전달돼요. 회의는 한 대상에만 걸 수 있어요.";
       input.placeholder = "두 AI에게 함께 물어볼 질문을 적어 주세요";
+    } else if (state.mode === "triple") {
+      hint.textContent =
+        "셋 다 회의는 뮤즈·피클 6턴 + ChatGPT 3라운드 = 9자리로 돌아요. 시작은 " +
+        targetName +
+        "이(가) 하고, ChatGPT 라운드는 뮤즈 브리지가 올려 줘요.";
+      input.placeholder = "셋 다 회의로 돌릴 주제를 적어 주세요";
     } else if (state.mode === "meeting") {
       hint.textContent =
         "자동 회의 " +
@@ -428,7 +451,7 @@
     var target = sessionGet(KEYS.target);
     if (target === "pickle" || target === "both" || target === "agent-room") state.target = target;
     var mode = sessionGet(KEYS.mode);
-    if (mode === "single" || mode === "meeting") state.mode = mode;
+    if (mode === "single" || mode === "meeting" || mode === "triple") state.mode = mode;
     var turns = Number(sessionGet(KEYS.turns));
     if (turns === 4 || turns === 6 || turns === 8) state.turns = turns;
     state.clean = sessionGet(KEYS.clean) === "1";
@@ -449,18 +472,26 @@
       return;
     }
 
-    var meeting = state.mode === "meeting" && state.target !== "both";
+    var triple = state.mode === "triple" && state.target !== "both";
+    var meeting = (state.mode === "meeting" || triple) && state.target !== "both";
+    var turns = triple ? 6 : meeting ? state.turns : 1;
     var payload = {
       message: text,
       source: state.target,
-      meeting_turns: meeting ? state.turns : 1,
+      meeting_turns: turns,
+      meeting_mode: triple ? "triple" : "duel",
     };
+    if (state.attachments.length) payload.attachments = attachmentPayload();
 
     button.disabled = true;
     setSendStatus("전달하는 중…");
     try {
       var data = await api("/api/muse-chat/send", { method: "POST", body: payload });
       input.value = "";
+      if (state.attachments.length) {
+        state.attachments = [];
+        renderAttachments();
+      }
       (data.items || []).forEach(function (item) {
         state.pendingSends.unshift({
           id: item.id,
@@ -474,7 +505,9 @@
       });
       if (data.meeting_id) {
         setSendStatus(
-          "자동 회의 " + data.meeting_turns + "턴을 시작했어요. 첫 답변을 기다릴게요."
+          triple
+            ? "셋 다 회의 " + data.seats + "자리(6턴+ChatGPT 3라운드)를 시작했어요."
+            : "자동 회의 " + data.meeting_turns + "턴을 시작했어요. 첫 답변을 기다릴게요."
         );
       } else if (state.target === "both") {
         setSendStatus("두 AI에게 각각 전달했어요. 답변이 오는 대로 보여 드릴게요.");
@@ -483,11 +516,99 @@
       }
       renderAnswers();
       refreshReplies();
+      refreshFeed();
     } catch (caught) {
       setSendStatus(caught.message || "전송하지 못했어요.", true);
     } finally {
       button.disabled = false;
     }
+  }
+
+  // ------------------------------------------------------------------ 파일 요약(첨부)
+  function attachmentPayload() {
+    return state.attachments.map(function (entry) {
+      return { name: entry.name, summary: entry.summary, size: entry.size, kind: entry.kind };
+    });
+  }
+
+  function threeLineSummary(text) {
+    var lines = String(text || "")
+      .split(/\r?\n/)
+      .map(function (line) {
+        return line.replace(/\s+/g, " ").trim();
+      })
+      .filter(function (line) {
+        return line.length > 0;
+      });
+    if (!lines.length) return "";
+    return lines
+      .slice(0, 3)
+      .map(function (line) {
+        return line.length > 120 ? line.slice(0, 120) + "…" : line;
+      })
+      .join("\n");
+  }
+
+  function addFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    files.slice(0, 5).forEach(function (file) {
+      if (state.attachments.some(function (entry) { return entry.name === file.name; })) return;
+      var entry = {
+        name: file.name,
+        size: file.size,
+        kind: file.type || "",
+        summary: "",
+        reading: true,
+      };
+      if (state.attachments.length >= 5) return;
+      state.attachments.push(entry);
+      renderAttachments();
+      var isText =
+        /^text\//.test(file.type || "") ||
+        /\.(txt|md|csv|json|html?|js|css|py|log|tsv|ya?ml)$/i.test(file.name);
+      if (!isText || file.size > 512 * 1024) {
+        entry.reading = false;
+        entry.summary = "(내용 미리보기 없음 · " + Math.round(file.size / 1024) + "KB)";
+        renderAttachments();
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        entry.reading = false;
+        entry.summary = threeLineSummary(reader.result) || "(빈 파일)";
+        renderAttachments();
+      };
+      reader.onerror = function () {
+        entry.reading = false;
+        entry.summary = "(읽지 못했어요)";
+        renderAttachments();
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  function renderAttachments() {
+    var list = $("attach-list");
+    if (!list) return;
+    clear(list);
+    state.attachments.forEach(function (entry, index) {
+      var row = el("li", "attach-item");
+      var head = el("div", "attach-head");
+      head.appendChild(el("span", "attach-name", entry.name));
+      var remove = el("button", "attach-remove", "✕");
+      remove.type = "button";
+      remove.setAttribute("aria-label", entry.name + " 빼기");
+      remove.addEventListener("click", function () {
+        state.attachments.splice(index, 1);
+        renderAttachments();
+      });
+      head.appendChild(remove);
+      row.appendChild(head);
+      row.appendChild(
+        el("p", "attach-summary", entry.reading ? "요약 만드는 중…" : entry.summary || "(요약 없음)")
+      );
+      list.appendChild(row);
+    });
   }
 
   function setSendStatus(message, isError) {
@@ -588,7 +709,11 @@
       var data = await api("/api/agent-chat/feed?limit=100");
       state.feed = data.items || [];
       state.signal = data.signal || {};
+      state.meetings = data.meetings || [];
+      state.agendas = data.agendas || [];
+      state.agendaCounts = data.agenda_counts || {};
       renderRoom();
+      renderAgenda();
       var stamp = fmtTime(data.server_time || new Date().toISOString());
       var pending = state.signal.pending_count || 0;
       status.textContent = pending
@@ -599,6 +724,65 @@
         status.textContent = "불러오지 못했어요. 28초 뒤 다시 시도할게요.";
       }
     }
+  }
+
+  function meetingById(id) {
+    if (!id) return null;
+    for (var i = 0; i < (state.meetings || []).length; i += 1) {
+      if (state.meetings[i].id === id) return state.meetings[i];
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ 결론 카드
+  function conclusionCard(meeting) {
+    var conclusion = meeting && meeting.conclusion;
+    if (!conclusion) return null;
+    var card = el("section", "conclusion");
+    var head = el("div", "conclusion-head");
+    head.appendChild(el("span", "conclusion-title", "📋 회의 결론 카드"));
+    head.appendChild(
+      el(
+        "span",
+        "badge meeting",
+        (meeting.mode === "triple" ? "셋 다 " : "") +
+          Number(meeting.max_turns || 0) +
+          "턴" +
+          (meeting.mode === "triple" ? "+" + Number(meeting.max_rounds || 0) + "라운드" : "")
+      )
+    );
+    card.appendChild(head);
+    if (conclusion.topic || meeting.topic) {
+      card.appendChild(el("p", "conclusion-topic", conclusion.topic || meeting.topic));
+    }
+
+    function block(label, value, cls) {
+      var wrap = el("div", "conclusion-block" + (cls ? " " + cls : ""));
+      wrap.appendChild(el("span", "conclusion-label", label));
+      if (!value || (Array.isArray(value) && !value.length)) {
+        wrap.appendChild(el("p", "conclusion-empty", "—"));
+        return wrap;
+      }
+      if (Array.isArray(value)) {
+        var ul = el("ul", "conclusion-list");
+        value.forEach(function (line) {
+          ul.appendChild(el("li", "", line));
+        });
+        wrap.appendChild(ul);
+      } else {
+        wrap.appendChild(el("p", "conclusion-text", value));
+      }
+      return wrap;
+    }
+
+    card.appendChild(block("결론", conclusion.summary || "", "is-summary"));
+    card.appendChild(block("합의점", conclusion.agreements || [], "is-agree"));
+    card.appendChild(block("이견", conclusion.disagreements || [], "is-disagree"));
+    card.appendChild(block("다음 할 일", conclusion.next_actions || [], "is-next"));
+    if (conclusion.generated_by === "agent") {
+      card.appendChild(el("p", "conclusion-foot small", "에이전트가 정리한 결론"));
+    }
+    return card;
   }
 
   function parseMeeting(message) {
@@ -644,7 +828,13 @@
       return;
     }
 
-    items.forEach(function (item) {
+    // 같은 회의의 마지막 항목 뒤에 결론 카드를 붙이기 위해 위치를 미리 센다.
+    var lastIndexByMeeting = {};
+    items.forEach(function (item, index) {
+      if (item.meeting_id) lastIndexByMeeting[item.meeting_id] = index;
+    });
+
+    items.forEach(function (item, index) {
       // 사용자가 회의 중에 남긴 의견: 오른쪽 사용자 말풍선(🙋 중간 의견).
       if (isInterjection(item)) {
         var interjectWrap = el("div", "bubble-wrap");
@@ -662,6 +852,42 @@
         var interjectMsg = el("div", "msg from-user");
         interjectMsg.appendChild(interjectWrap);
         log.appendChild(interjectMsg);
+        appendConclusionIfLast(item, index, lastIndexByMeeting, log);
+        return;
+      }
+
+      // ChatGPT 발언: 셋 다 회의의 3라운드. 실패한 라운드는 사유와 함께 표시한다.
+      if (isChatGPT(item)) {
+        var gptAgent = AGENTS.chatgpt;
+        var gptFailed = item.chatgpt_status === "failed";
+        var gptWrap = el("div", "bubble-wrap");
+        gptWrap.appendChild(el("span", "name-tag is-chatgpt", gptAgent.name));
+        gptWrap.appendChild(
+          el(
+            "div",
+            "bubble chatgpt" + (gptFailed ? " failed" : ""),
+            gptFailed
+              ? "⚠️ " + (item.chatgpt_error || "ChatGPT 응답을 받지 못했어요.")
+              : item.reply || item.message || ""
+          )
+        );
+        var gptMeta = el("div", "meta-row");
+        if (item.max_rounds) {
+          gptMeta.appendChild(
+            el(
+              "span",
+              "badge chatgpt" + (gptFailed ? " failed" : ""),
+              "ChatGPT " + Number(item.round_index || 1) + "/" + Number(item.max_rounds) + (gptFailed ? " 실패" : "")
+            )
+          );
+        }
+        gptMeta.appendChild(el("span", "time", fmtTime(item.replied_at || item.created_at)));
+        gptWrap.appendChild(gptMeta);
+        var gptMsg = el("div", "msg from-agent is-chatgpt");
+        gptMsg.appendChild(el("div", "avatar chatgpt", gptAgent.glyph));
+        gptMsg.appendChild(gptWrap);
+        log.appendChild(gptMsg);
+        appendConclusionIfLast(item, index, lastIndexByMeeting, log);
         return;
       }
 
@@ -716,6 +942,8 @@
         typingMsg.appendChild(typingWrap);
         log.appendChild(typingMsg);
       }
+
+      appendConclusionIfLast(item, index, lastIndexByMeeting, log);
     });
 
     var pendingItem = items.filter(function (item) {
@@ -732,6 +960,64 @@
 
     if (wasNearBottom) {
       log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  function appendConclusionIfLast(item, index, lastIndexByMeeting, log) {
+    if (!item.meeting_id) return;
+    if (lastIndexByMeeting[item.meeting_id] !== index) return;
+    var meeting = meetingById(item.meeting_id);
+    if (!meeting) return;
+    if (meeting.mode === "triple") log.appendChild(chatgptSeatRow(meeting));
+    if (meeting.status !== "finished") return;
+    var card = conclusionCard(meeting);
+    if (card) log.appendChild(card);
+  }
+
+  // 자리 상태 칩: 최신 브리지 결과(대기 / 실패 / 연결됨)
+  function chatgptSeatRow(meeting) {
+    var chat = meeting.chatgpt || {};
+    var status = chat.status || "waiting";
+    var row = el("div", "seat-row is-" + status);
+    var labels = { waiting: "ChatGPT 대기", connected: "ChatGPT 연결됨", failed: "ChatGPT 실패" };
+    row.appendChild(el("span", "seat-chip is-" + status, labels[status] || "ChatGPT 대기"));
+    var done = Number(chat.rounds_done || 0);
+    var failed = Number(chat.rounds_failed || 0);
+    var maxRounds = Number(chat.max_rounds || meeting.max_rounds || 0);
+    row.appendChild(
+      el(
+        "span",
+        "seat-text",
+        "9자리 · ChatGPT " +
+          done +
+          "/" +
+          maxRounds +
+          "라운드" +
+          (failed ? " · 실패 " + failed : "")
+      )
+    );
+    if (chat.error) row.appendChild(el("span", "seat-error", chat.error));
+    if (status === "failed") {
+      var retry = el("button", "seat-retry", "ChatGPT 다시 시도");
+      retry.type = "button";
+      retry.addEventListener("click", function () {
+        retryChatgpt(meeting.id, retry);
+      });
+      row.appendChild(retry);
+    }
+    return row;
+  }
+
+  async function retryChatgpt(meetingId, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/api/muse-chat/chatgpt/retry", { method: "POST", body: { meeting_id: meetingId } });
+      setInterjectStatus("ChatGPT 다시 시도를 뮤즈 브리지에 넘겼어요.", false);
+      await refreshFeed();
+    } catch (error) {
+      setInterjectStatus(error.message || "다시 시도를 보내지 못했어요.", true);
+    } finally {
+      if (button) button.disabled = false;
     }
   }
 
@@ -849,6 +1135,167 @@
     }
   }
 
+  // ------------------------------------------------------------------ 안건
+  var AGENDA_LABEL = { todo: "대기", doing: "진행", done: "완료" };
+
+  function renderAgenda() {
+    var list = $("agenda-list");
+    var empty = $("agenda-empty");
+    if (!list) return;
+    clear(list);
+
+    var counts = state.agendaCounts || {};
+    var open = Number(counts.todo || 0) + Number(counts.doing || 0);
+    var badge = $("agenda-badge");
+    if (badge) {
+      badge.textContent = String(open);
+      badge.hidden = open === 0;
+    }
+
+    var rows = (state.agendas || []).filter(function (row) {
+      return state.agendaFilter === "all" || row.status === state.agendaFilter;
+    });
+    empty.hidden = rows.length > 0;
+
+    rows.forEach(function (row) {
+      var card = el("li", "agenda-item status-" + (row.status || "todo"));
+      var head = el("div", "agenda-head");
+      head.appendChild(el("span", "agenda-state", AGENDA_LABEL[row.status] || "대기"));
+      head.appendChild(el("span", "agenda-title-text", row.title || ""));
+      card.appendChild(head);
+      if (row.note) card.appendChild(el("p", "agenda-note", row.note));
+
+      if (row.meeting_id) {
+        var meeting = meetingById(row.meeting_id);
+        var line = el("p", "agenda-meeting");
+        var label = meeting
+          ? (meeting.mode === "triple" ? "셋 다 " : "") +
+            Number(meeting.max_turns || 0) +
+            "턴 · " +
+            (meeting.status === "finished" ? "회의 끝" : "회의 중")
+          : "회의 연결됨";
+        line.appendChild(el("span", "badge meeting", label));
+        if (meeting && meeting.status === "finished" && meeting.conclusion) {
+          line.appendChild(
+            el("span", "agenda-conclusion", "결론: " + (meeting.conclusion.summary || "").slice(0, 120))
+          );
+        }
+        card.appendChild(line);
+      }
+
+      var actions = el("div", "agenda-actions");
+      ["todo", "doing", "done"].forEach(function (status) {
+        var button = el("button", "pill mini" + (row.status === status ? " is-active" : ""), AGENDA_LABEL[status]);
+        button.type = "button";
+        button.setAttribute("aria-pressed", row.status === status ? "true" : "false");
+        button.addEventListener("click", function () {
+          setAgendaStatus(row.id, status);
+        });
+        actions.appendChild(button);
+      });
+
+      var start = el("button", "pill mini start", "회의 시작");
+      start.type = "button";
+      start.addEventListener("click", function () {
+        startAgendaMeeting(row.id, start);
+      });
+      actions.appendChild(start);
+
+      var remove = el("button", "pill mini danger", "삭제");
+      remove.type = "button";
+      remove.addEventListener("click", function () {
+        deleteAgenda(row.id);
+      });
+      actions.appendChild(remove);
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  }
+
+  function setAgendaMsg(message, isError) {
+    var node = $("agenda-status-msg");
+    if (!node) return;
+    node.textContent = message || "";
+    node.style.color = isError ? "var(--danger)" : "";
+  }
+
+  async function addAgenda(event) {
+    event.preventDefault();
+    var titleInput = $("agenda-title");
+    var noteInput = $("agenda-note");
+    var title = titleInput.value.trim();
+    if (!title) {
+      setAgendaMsg("안건 제목을 먼저 적어 주세요.", true);
+      titleInput.focus();
+      return;
+    }
+    setAgendaMsg("올리는 중…", false);
+    try {
+      await api("/api/agendas", {
+        method: "POST",
+        body: { title: title, note: noteInput.value.trim() },
+      });
+      titleInput.value = "";
+      noteInput.value = "";
+      setAgendaMsg("안건을 올렸어요.", false);
+      await refreshFeed();
+    } catch (error) {
+      setAgendaMsg(error.message || "안건을 올리지 못했어요.", true);
+    }
+  }
+
+  async function setAgendaStatus(id, status) {
+    try {
+      await api("/api/agendas/update", { method: "POST", body: { id: id, status: status } });
+      setAgendaMsg("안건을 '" + AGENDA_LABEL[status] + "'로 바꿨어요.", false);
+      await refreshFeed();
+    } catch (error) {
+      setAgendaMsg(error.message || "상태를 바꾸지 못했어요.", true);
+    }
+  }
+
+  async function deleteAgenda(id) {
+    try {
+      await api("/api/agendas/delete", { method: "POST", body: { id: id } });
+      setAgendaMsg("안건을 지웠어요.", false);
+      await refreshFeed();
+    } catch (error) {
+      setAgendaMsg(error.message || "안건을 지우지 못했어요.", true);
+    }
+  }
+
+  async function startAgendaMeeting(id, button) {
+    var select = $("agenda-start-mode");
+    var parts = String((select && select.value) || "triple:6").split(":");
+    var mode = parts[0] === "triple" ? "triple" : "duel";
+    var turns = Number(parts[1] || 6);
+    if (button) button.disabled = true;
+    setAgendaMsg("회의를 거는 중…", false);
+    try {
+      var data = await api("/api/agendas/start", {
+        method: "POST",
+        body: {
+          id: id,
+          meeting_mode: mode,
+          meeting_turns: turns,
+          source: state.target === "pickle" ? "pickle" : "agent-room",
+        },
+      });
+      setAgendaMsg(
+        mode === "triple"
+          ? "셋 다 회의 " + data.seats + "자리를 시작했어요. 채팅방에서 확인하세요."
+          : "자동 회의 " + data.meeting_turns + "턴을 시작했어요.",
+        false
+      );
+      await refreshFeed();
+      switchTab("room");
+    } catch (error) {
+      setAgendaMsg(error.message || "회의를 걸지 못했어요.", true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   // ------------------------------------------------------------------ 이벤트
   function bindEvents() {
     $("send-form").addEventListener("submit", sendInstruction);
@@ -860,6 +1307,54 @@
     });
     $("tab-btn-room").addEventListener("click", function () {
       switchTab("room");
+    });
+    $("tab-btn-agenda").addEventListener("click", function () {
+      switchTab("agenda");
+    });
+
+    $("agenda-form").addEventListener("submit", addAgenda);
+    $("agenda-filters").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-filter]");
+      if (!button) return;
+      state.agendaFilter = button.getAttribute("data-filter");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-filter]"), function (node) {
+        var active = node.getAttribute("data-filter") === state.agendaFilter;
+        node.classList.toggle("is-active", active);
+        node.setAttribute("aria-checked", active ? "true" : "false");
+      });
+      renderAgenda();
+    });
+
+    var dropZone = $("drop-zone");
+    var fileInput = $("file-input");
+    dropZone.addEventListener("click", function () {
+      fileInput.click();
+    });
+    dropZone.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener("change", function () {
+      addFiles(fileInput.files);
+      fileInput.value = "";
+    });
+    ["dragenter", "dragover"].forEach(function (name) {
+      dropZone.addEventListener(name, function (event) {
+        event.preventDefault();
+        dropZone.classList.add("is-over");
+      });
+    });
+    ["dragleave", "dragend"].forEach(function (name) {
+      dropZone.addEventListener(name, function () {
+        dropZone.classList.remove("is-over");
+      });
+    });
+    dropZone.addEventListener("drop", function (event) {
+      event.preventDefault();
+      dropZone.classList.remove("is-over");
+      if (event.dataTransfer && event.dataTransfer.files) addFiles(event.dataTransfer.files);
     });
 
     $("target-pills").addEventListener("click", function (event) {

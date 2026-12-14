@@ -778,3 +778,393 @@ html[data-wide] .msg {
 html[data-wide] .send-card {
   padding: 20px 22px;
 }
+
+/* ================================================================ 2026-12-14 업데이트
+   결론 카드 · 안건 · ChatGPT 발언 · 파일 요약 첨부 */
+
+:root {
+  --gpt-50: #e8f1fe;
+  --gpt-200: #c3dafb;
+  --gpt-600: #1157b8;
+}
+
+/* --- ChatGPT 발언 */
+.avatar.chatgpt {
+  background: var(--gpt-50);
+  color: var(--gpt-600);
+  border: 1px solid var(--gpt-200);
+  font-size: 11px;
+}
+.bubble.chatgpt {
+  background: var(--gpt-50);
+  color: #10294d;
+  border: 1px solid var(--gpt-200);
+  border-bottom-left-radius: 5px;
+}
+.name-tag.is-chatgpt {
+  color: var(--gpt-600);
+}
+.badge.chatgpt {
+  background: var(--gpt-50);
+  color: var(--gpt-600);
+  border: 1px solid var(--gpt-200);
+}
+
+/* --- 회의 결론 카드 */
+.conclusion {
+  align-self: stretch;
+  margin: 14px 0 6px;
+  padding: 14px 16px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--kakao);
+  box-shadow: var(--shadow);
+}
+.conclusion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.conclusion-title {
+  font-weight: 800;
+  font-size: 14px;
+}
+.conclusion-topic {
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.conclusion-block {
+  padding: 9px 0;
+  border-top: 1px dashed var(--line);
+}
+.conclusion-block:first-of-type {
+  border-top: 0;
+}
+.conclusion-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #7a6100;
+  background: #fff5cc;
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-bottom: 5px;
+}
+.conclusion-block.is-agree .conclusion-label {
+  color: var(--pickle-600);
+  background: var(--pickle-50);
+}
+.conclusion-block.is-disagree .conclusion-label {
+  color: var(--danger);
+  background: #fdecea;
+}
+.conclusion-block.is-next .conclusion-label {
+  color: var(--muse-600);
+  background: var(--muse-50);
+}
+.conclusion-text {
+  margin: 0;
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+.conclusion-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.conclusion-list li {
+  margin: 2px 0;
+}
+.conclusion-empty {
+  margin: 0;
+  color: #a5a9af;
+  font-size: 13px;
+}
+.conclusion-foot {
+  margin: 6px 0 0;
+  color: #a5a9af;
+}
+
+/* --- 파일 요약 첨부 */
+.dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: #fafaf8;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dropzone.is-over {
+  border-color: var(--kakao);
+  background: #fffbe6;
+}
+.dropzone:focus-visible {
+  outline: 2px solid var(--kakao);
+  outline-offset: 2px;
+}
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.attach-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.attach-item {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.attach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.attach-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-remove {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.attach-summary {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+
+/* --- 안건 */
+.agenda-form .field + .field {
+  margin-top: 8px;
+}
+.input,
+.select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+.input:focus,
+.select:focus {
+  outline: 2px solid var(--kakao);
+  outline-offset: 1px;
+}
+.agenda-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0 8px;
+}
+.start-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.start-mode .select {
+  width: auto;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+.agenda-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agenda-item {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-left: 4px solid #d9dbd7;
+}
+.agenda-item.status-doing {
+  border-left-color: var(--muse-600);
+}
+.agenda-item.status-done {
+  border-left-color: var(--pickle-600);
+  opacity: 0.82;
+}
+.agenda-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.agenda-state {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ebebe7;
+  color: #5f646b;
+}
+.status-doing .agenda-state {
+  background: var(--muse-50);
+  color: var(--muse-600);
+}
+.status-done .agenda-state {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+}
+.agenda-title-text {
+  font-size: 14px;
+  font-weight: 700;
+  word-break: break-word;
+}
+.status-done .agenda-title-text {
+  text-decoration: line-through;
+  text-decoration-color: #b9bcb8;
+}
+.agenda-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+.agenda-meeting {
+  margin: 8px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agenda-conclusion {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.agenda-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.agenda-actions .pill.mini {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+.agenda-actions .pill.mini.start {
+  margin-left: auto;
+  background: var(--muse-50);
+  color: var(--muse-600);
+  border-color: var(--muse-200);
+  font-weight: 700;
+}
+.agenda-actions .pill.mini.danger {
+  color: var(--danger);
+}
+.agenda-actions .pill.mini:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* --- ChatGPT 자리 상태 칩 (최신 브리지 결과) */
+.bubble.chatgpt.failed {
+  background: #fdecea;
+  color: #7d241a;
+  border-color: #f3c9c2;
+}
+.badge.chatgpt.failed {
+  background: #fdecea;
+  color: var(--danger);
+  border-color: #f3c9c2;
+}
+.seat-row {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line);
+  background: #fbfbf9;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.seat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 11px;
+  background: #fff5cc;
+  color: #7a6100;
+}
+.seat-chip.is-connected {
+  background: var(--gpt-50);
+  color: var(--gpt-600);
+}
+.seat-chip.is-failed {
+  background: #fdecea;
+  color: var(--danger);
+}
+.seat-text {
+  font-variant-numeric: tabular-nums;
+}
+.seat-error {
+  flex: 1 1 100%;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+.seat-retry {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #f3c9c2;
+  background: #fff;
+  color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seat-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

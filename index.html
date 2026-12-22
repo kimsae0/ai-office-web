@@ -54,6 +54,9 @@
         <button id="tab-btn-agenda" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-agenda">
           🗂 안건 <span id="agenda-badge" class="counter">0</span>
         </button>
+        <button id="tab-btn-tasks" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-tasks">
+          🧩 키링 업무 <span id="tasks-badge" class="counter" hidden>0</span>
+        </button>
       </nav>
 
       <main class="content">
@@ -174,6 +177,29 @@
 
           <p id="agenda-empty" class="empty">아직 안건이 없어요. 회의로 다룰 일을 안건으로 올려 두면 바로 회의를 걸 수 있어요.</p>
           <ul id="agenda-list" class="agenda-list"></ul>
+        </section>
+
+        <!-- 탭 4: 키링 업무 -->
+        <section id="tab-tasks" class="panel" role="tabpanel" aria-labelledby="tab-btn-tasks" hidden>
+          <div class="tasks-toolbar">
+            <div id="task-counts" class="task-counts" aria-label="상태별 업무 집계"></div>
+            <button id="tasks-refresh" class="ghost-btn" type="button">새로고침</button>
+          </div>
+          <p id="tasks-status" class="hint small">불러오는 중…</p>
+          <div id="task-alerts" class="task-alerts" hidden></div>
+          <p id="task-polls" class="hint small"></p>
+
+          <div id="task-filters" class="pills" role="radiogroup" aria-label="업무 상태 필터">
+            <button class="pill is-active" type="button" data-task-filter="all" role="radio" aria-checked="true">전체</button>
+            <button class="pill" type="button" data-task-filter="pending" role="radio" aria-checked="false">대기</button>
+            <button class="pill" type="button" data-task-filter="claimed" role="radio" aria-checked="false">진행</button>
+            <button class="pill" type="button" data-task-filter="waiting_approval" role="radio" aria-checked="false">승인대기</button>
+            <button class="pill" type="button" data-task-filter="completed" role="radio" aria-checked="false">완료</button>
+            <button class="pill" type="button" data-task-filter="dead_letter" role="radio" aria-checked="false">실패</button>
+          </div>
+
+          <p id="task-empty" class="empty" hidden>아직 키링 업무가 없어요.</p>
+          <ul id="task-list" class="task-list"></ul>
         </section>
       </main>
     </section>

@@ -1168,3 +1168,167 @@ html[data-wide] .send-card {
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---------------------------------------------------------------- 키링 업무 (탭4) */
+.tasks-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.task-counts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.task-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ebebe7;
+  color: #5f646b;
+  white-space: nowrap;
+}
+.task-count.status-claimed {
+  background: var(--muse-50);
+  color: var(--muse-600);
+}
+.task-count.status-waiting_approval {
+  background: #fff4d6;
+  color: #8a6100;
+}
+.task-count.status-completed {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+}
+.task-count.status-dead_letter {
+  background: #fdecea;
+  color: var(--danger);
+}
+.task-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #f3c9c2;
+  border-radius: var(--radius-md);
+  background: #fdecea;
+  color: #7d241a;
+}
+.task-alert {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  word-break: break-word;
+}
+.task-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.task-item {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-left: 4px solid #d9dbd7;
+}
+.task-item.status-claimed {
+  border-left-color: var(--muse-600);
+}
+.task-item.status-waiting_approval {
+  border-left-color: #d9a400;
+}
+.task-item.status-completed {
+  border-left-color: var(--pickle-600);
+  opacity: 0.86;
+}
+.task-item.status-dead_letter,
+.task-item.status-rejected {
+  border-left-color: var(--danger);
+}
+.task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.task-state {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ebebe7;
+  color: #5f646b;
+}
+.status-claimed .task-state {
+  background: var(--muse-50);
+  color: var(--muse-600);
+}
+.status-waiting_approval .task-state {
+  background: #fff4d6;
+  color: #8a6100;
+}
+.status-completed .task-state {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+}
+.status-dead_letter .task-state,
+.status-rejected .task-state {
+  background: #fdecea;
+  color: var(--danger);
+}
+.task-kind {
+  font-size: 14px;
+  font-weight: 700;
+}
+.task-id {
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.task-meta {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+  word-break: break-word;
+}
+.task-error {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--danger);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.task-actions .pill.mini {
+  padding: 4px 12px;
+  font-size: 11.5px;
+}
+.task-actions .pill.mini.approve {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+  border-color: var(--pickle-200);
+  font-weight: 700;
+}
+.task-actions .pill.mini.danger {
+  color: var(--danger);
+}
+.task-actions .pill.mini:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

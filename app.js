@@ -4,6 +4,8 @@
  * - 세션 토큰은 sessionStorage 에만 저장
  * - 탭1: 지시 보내기 + 25초 폴링으로 답변 확인(화면에 띄우면 즉시 ack)
  * - 탭2: 28초마다 피드 동기화, 3인 말풍선, 회의 중계문은 한 줄 배지로 접기
+ * - 탭3: 안건 관리
+ * - 탭4: 키링 업무 현황(관리자 세션 전용 GET /api/admin/tasks, 30초 폴링, 승인/거부)
  */
 (function () {
   "use strict";
@@ -19,6 +21,22 @@
   };
   var POLL_DIRECT_MS = 25000;
   var POLL_ROOM_MS = 28000;
+  var POLL_TASKS_MS = 30000;
+  var TASK_STATUS_LABEL = {
+    pending: "대기",
+    claimed: "진행",
+    waiting_approval: "승인대기",
+    completed: "완료",
+    dead_letter: "실패",
+    rejected: "거부",
+  };
+  var TASK_KIND_LABEL = {
+    price_check: "가격 확인",
+    stock_check: "재고 확인",
+    review_summary: "리뷰 요약",
+    public_info_lookup: "공개 정보 조회",
+  };
+  var TASK_POLL_LABEL = { items: "대기 있음", empty: "대기 없음", error: "조회 실패" };
   var MEETING_RE = /^\[자동\s*회의\s*(\d+)\s*\/\s*(\d+)(?:\s*max)?\]\s*([\s\S]*)$/;
 
   var AGENTS = {
@@ -39,6 +57,11 @@
     meetings: [],
     agendas: [],
     agendaFilter: "all",
+    tasks: [],
+    taskCounts: {},
+    taskAlerts: [],
+    taskPolls: [],
+    taskFilter: "all",
     attachments: [],
     pendingSends: [],
     acked: {},
@@ -341,7 +364,7 @@
 
   // ------------------------------------------------------------------ 탭
   function switchTab(name) {
-    var panels = { direct: "tab-direct", room: "tab-room", agenda: "tab-agenda" };
+    var panels = { direct: "tab-direct", room: "tab-room", agenda: "tab-agenda", tasks: "tab-tasks" };
     Object.keys(panels).forEach(function (key) {
       var panel = $(panels[key]);
       var button = $("tab-btn-" + key);
@@ -356,6 +379,9 @@
     if (name === "direct") {
       startPolling("direct");
       refreshReplies();
+    } else if (name === "tasks") {
+      startPolling("tasks");
+      refreshTasks();
     } else {
       startPolling(name);
       refreshFeed();
@@ -365,10 +391,12 @@
   function startPolling(kind) {
     stopPolling();
     state.pollKind = kind;
-    var interval = kind === "direct" ? POLL_DIRECT_MS : POLL_ROOM_MS;
+    var interval =
+      kind === "direct" ? POLL_DIRECT_MS : kind === "tasks" ? POLL_TASKS_MS : POLL_ROOM_MS;
     state.pollTimer = setInterval(function () {
       if (document.hidden) return;
       if (state.pollKind === "direct") refreshReplies();
+      else if (state.pollKind === "tasks") refreshTasks();
       else refreshFeed();
     }, interval);
   }
@@ -382,6 +410,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden || !state.token) return;
     if (state.pollKind === "direct") refreshReplies();
+    else if (state.pollKind === "tasks") refreshTasks();
     else if (state.pollKind) refreshFeed();
   });
 
@@ -1296,6 +1325,146 @@
     }
   }
 
+  // ------------------------------------------------------------------ 탭4: 키링 업무
+  async function refreshTasks() {
+    if (!state.token) return;
+    var status = $("tasks-status");
+    var query = "?limit=100";
+    if (state.taskFilter && state.taskFilter !== "all") {
+      query += "&status=" + encodeURIComponent(state.taskFilter);
+    }
+    try {
+      var data = await api("/api/admin/tasks" + query);
+      state.tasks = data.tasks || [];
+      state.taskCounts = data.counts || {};
+      state.taskAlerts = data.notifications || [];
+      state.taskPolls = data.polls || [];
+      renderTasks();
+      if (status) {
+        status.textContent = "동기화 " + fmtTime(data.server_time || new Date().toISOString());
+      }
+    } catch (error) {
+      if (error.status !== 401 && status) {
+        status.textContent = "키링 업무 현황을 불러오지 못했어요. 30초 뒤 다시 시도할게요.";
+      }
+    }
+  }
+
+  function taskCountText(name) {
+    var count = Number((state.taskCounts || {})[name] || 0);
+    return (TASK_STATUS_LABEL[name] || name) + " " + count;
+  }
+
+  function renderTasks() {
+    var list = $("task-list");
+    var empty = $("task-empty");
+    if (!list) return;
+    clear(list);
+
+    var counts = state.taskCounts || {};
+    var countBox = $("task-counts");
+    if (countBox) {
+      clear(countBox);
+      ["pending", "claimed", "waiting_approval", "completed", "dead_letter"].forEach(function (name) {
+        var chip = el("span", "task-count status-" + name, taskCountText(name));
+        countBox.appendChild(chip);
+      });
+    }
+    var badge = $("tasks-badge");
+    if (badge) {
+      var waiting = Number(counts.waiting_approval || 0);
+      badge.textContent = String(waiting);
+      badge.hidden = waiting === 0;
+    }
+
+    var alerts = $("task-alerts");
+    if (alerts) {
+      clear(alerts);
+      alerts.hidden = state.taskAlerts.length === 0;
+      state.taskAlerts.forEach(function (alert) {
+        var row = el("p", "task-alert", "🔔 " + (alert.message || "") + " · " + fmtTime(alert.created_at));
+        alerts.appendChild(row);
+      });
+    }
+
+    var polls = $("task-polls");
+    if (polls) {
+      polls.textContent = (state.taskPolls || [])
+        .map(function (poll) {
+          var label = TASK_POLL_LABEL[poll.outcome] || poll.outcome;
+          var suffix = poll.detail ? "(" + poll.detail + ")" : "· " + Number(poll.count || 0) + "건";
+          return (poll.agent_id || "") + " 대기 조회: " + label + " " + suffix + " · " + fmtTime(poll.at);
+        })
+        .join(" / ");
+    }
+
+    var rows = state.tasks || [];
+    if (empty) empty.hidden = rows.length > 0;
+
+    rows.forEach(function (task) {
+      var card = el("li", "task-item status-" + (task.status || "pending"));
+      var head = el("div", "task-head");
+      head.appendChild(el("span", "task-state", TASK_STATUS_LABEL[task.status] || task.status || ""));
+      head.appendChild(el("span", "task-kind", TASK_KIND_LABEL[task.kind] || task.kind || ""));
+      head.appendChild(el("span", "task-id", String(task.task_id || "").slice(0, 14)));
+      card.appendChild(head);
+
+      var meta = [];
+      meta.push("시도 " + Number(task.attempt_count || 0) + "/" + Number(task.max_attempts || 0));
+      if (task.schedule_key) meta.push("슬롯 " + task.schedule_key);
+      if (task.agent_id) meta.push(task.agent_id);
+      meta.push("갱신 " + fmtTime(task.updated_at || task.created_at));
+      card.appendChild(el("p", "task-meta", meta.join(" · ")));
+
+      if (task.last_error) card.appendChild(el("p", "task-error", "사유: " + task.last_error));
+      if (task.status === "waiting_approval") {
+        var actions = el("div", "task-actions");
+        var approve = el("button", "pill mini approve", "승인");
+        approve.type = "button";
+        approve.addEventListener("click", function () {
+          approveTask(task.task_id, approve);
+        });
+        var reject = el("button", "pill mini danger", "거부");
+        reject.type = "button";
+        reject.addEventListener("click", function () {
+          rejectTask(task.task_id, reject);
+        });
+        actions.appendChild(approve);
+        actions.appendChild(reject);
+        card.appendChild(actions);
+      }
+      list.appendChild(card);
+    });
+  }
+
+  function taskIdPath(taskId) {
+    return encodeURIComponent(String(taskId || ""));
+  }
+
+  async function approveTask(taskId, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/api/admin/tasks/" + taskIdPath(taskId) + "/approve", { method: "POST" });
+      await refreshTasks();
+    } catch (error) {
+      var status = $("tasks-status");
+      if (status) status.textContent = error.message || "승인하지 못했어요.";
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function rejectTask(taskId, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/api/admin/tasks/" + taskIdPath(taskId) + "/reject", { method: "POST", body: {} });
+      await refreshTasks();
+    } catch (error) {
+      var status = $("tasks-status");
+      if (status) status.textContent = error.message || "거부하지 못했어요.";
+      if (button) button.disabled = false;
+    }
+  }
+
   // ------------------------------------------------------------------ 이벤트
   function bindEvents() {
     $("send-form").addEventListener("submit", sendInstruction);
@@ -1310,6 +1479,23 @@
     });
     $("tab-btn-agenda").addEventListener("click", function () {
       switchTab("agenda");
+    });
+    $("tab-btn-tasks").addEventListener("click", function () {
+      switchTab("tasks");
+    });
+    $("tasks-refresh").addEventListener("click", function () {
+      refreshTasks();
+    });
+    $("task-filters").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-task-filter]");
+      if (!button) return;
+      state.taskFilter = button.getAttribute("data-task-filter");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-task-filter]"), function (node) {
+        var active = node.getAttribute("data-task-filter") === state.taskFilter;
+        node.classList.toggle("is-active", active);
+        node.setAttribute("aria-checked", active ? "true" : "false");
+      });
+      refreshTasks();
     });
 
     $("agenda-form").addEventListener("submit", addAgenda);

@@ -6,6 +6,7 @@
  * - 탭2: 28초마다 피드 동기화, 3인 말풍선, 회의 중계문은 한 줄 배지로 접기
  * - 탭3: 안건 관리
  * - 탭4: 키링 업무 현황(관리자 세션 전용 GET /api/admin/tasks, 30초 폴링, 승인/거부)
+ *        + 부이(vooy) 자동화 현황(GET /api/automation/results?limit=20, 옛 릴레이 404 면 숨김)
  */
 (function () {
   "use strict";
@@ -62,6 +63,7 @@
     taskAlerts: [],
     taskPolls: [],
     taskFilter: "all",
+    automation: { available: null, counts: {}, jobs: [], results: [], serverTime: "" },
     attachments: [],
     pendingSends: [],
     acked: {},
@@ -1340,6 +1342,7 @@
       state.taskAlerts = data.notifications || [];
       state.taskPolls = data.polls || [];
       renderTasks();
+      refreshAutomation();
       if (status) {
         status.textContent = "동기화 " + fmtTime(data.server_time || new Date().toISOString());
       }
@@ -1439,6 +1442,194 @@
 
   function taskIdPath(taskId) {
     return encodeURIComponent(String(taskId || ""));
+  }
+
+  // ------------------------------------------------------------------ 부이 자동화 현황 (Phase 3)
+  var AUTOMATION_OUTCOME_LABEL = { ok: "정상", no_change: "변동없음", failed: "실패" };
+
+  function fmtStamp(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    if (date.toDateString() === new Date().toDateString()) return fmtTime(iso);
+    return date.getMonth() + 1 + "." + date.getDate() + " " + fmtTime(iso);
+  }
+
+  function safeHttpUrl(value) {
+    var text = String(value || "").trim();
+    return /^https?:\/\//i.test(text) ? text : "";
+  }
+
+  function sourceLink(url) {
+    var href = safeHttpUrl(url);
+    var label = String(url || "").slice(0, 48);
+    try {
+      var parsed = new URL(href);
+      var rest = (parsed.pathname || "") + (parsed.search || "");
+      if (rest === "/") rest = "";
+      if (rest.length > 36) rest = rest.slice(0, 34) + "…";
+      label = parsed.hostname.replace(/^www\./, "") + rest;
+    } catch (error) {
+      label = String(url || "").slice(0, 48);
+    }
+    var link = el("a", "automation-source", label);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
+  function automationBadges(item) {
+    var badges = [];
+    var failed = item.outcome === "failed" || item.status === "dead_letter";
+    if (failed) badges.push(["실패", "bad"]);
+    else if (item.changed === true) badges.push(["변경", "changed"]);
+    else badges.push(["변동없음", "same"]);
+    if (item.urgent === true) badges.push(["긴급", "urgent"]);
+    if (item.needs_user_decision === true) badges.push(["확인필요", "decide"]);
+    return badges;
+  }
+
+  function renderAutomation() {
+    var panel = $("automation-panel");
+    if (!panel) return;
+    var auto = state.automation || {};
+    if (auto.available === false) {
+      panel.hidden = true;
+      return;
+    }
+    if (!auto.available) return;
+    panel.hidden = false;
+
+    var counts = auto.counts || {};
+    var countBox = $("automation-counts");
+    if (countBox) {
+      clear(countBox);
+      [
+        ["전체", counts.total, "total"],
+        ["변경", counts.changed, "changed"],
+        ["변동없음", counts.no_change, "same"],
+        ["실패", counts.failed, "failed"],
+        ["긴급", counts.urgent, "urgent"],
+      ].forEach(function (pair) {
+        countBox.appendChild(
+          el("span", "task-count automation-count status-" + pair[2], pair[0] + " " + Number(pair[1] || 0))
+        );
+      });
+    }
+
+    var results = auto.results || [];
+    var lastAt = results.length ? results[0].created_at : "";
+    var lastNode = $("automation-last");
+    if (lastNode) {
+      lastNode.textContent = lastAt
+        ? "마지막 보고 " + fmtStamp(lastAt) + " · 최근 " + results.length + "건"
+        : "보고된 자동화 결과가 아직 없어요.";
+    }
+    var autoStatus = $("automation-status");
+    if (autoStatus) autoStatus.textContent = auto.serverTime ? "동기화 " + fmtStamp(auto.serverTime) : "";
+
+    var jobs = auto.jobs || [];
+    var jobsList = $("automation-jobs");
+    var jobsEmpty = $("automation-jobs-empty");
+    if (jobsEmpty) jobsEmpty.hidden = jobs.length > 0;
+    if (jobsList) {
+      clear(jobsList);
+      jobs.forEach(function (job) {
+        var failing = Number(job.consecutive_failures || 0) > 0;
+        var card = el("li", "automation-job" + (failing ? " is-failing" : ""));
+        var head = el("div", "automation-job-head");
+        head.appendChild(el("span", "automation-job-name", String(job.job_id || "")));
+        head.appendChild(
+          el(
+            "span",
+            "automation-job-success",
+            job.last_success_at ? "성공 " + fmtStamp(job.last_success_at) : "성공 기록 없음"
+          )
+        );
+        if (failing) {
+          head.appendChild(
+            el("span", "automation-badge bad", "연속 실패 " + Number(job.consecutive_failures) + "회")
+          );
+        }
+        card.appendChild(head);
+        var meta = [];
+        meta.push("최근 " + (AUTOMATION_OUTCOME_LABEL[job.last_outcome] || job.last_outcome || "-"));
+        if (job.last_changed) meta.push("변경 있음");
+        if (job.last_urgent) meta.push("긴급");
+        meta.push("실행 " + Number(job.total_runs || 0) + "회");
+        if (job.last_run_at) meta.push("마지막 " + fmtStamp(job.last_run_at));
+        card.appendChild(el("p", "automation-job-meta", meta.join(" · ")));
+        jobsList.appendChild(card);
+      });
+    }
+
+    var list = $("automation-list");
+    var empty = $("automation-empty");
+    if (empty) empty.hidden = results.length > 0;
+    if (!list) return;
+    clear(list);
+    results.forEach(function (item) {
+      var failed = item.outcome === "failed" || item.status === "dead_letter";
+      var card = el(
+        "li",
+        "automation-item" + (failed ? " is-failed" : item.changed === true ? " is-changed" : "")
+      );
+      var head = el("div", "automation-item-head");
+      automationBadges(item).forEach(function (badge) {
+        head.appendChild(el("span", "automation-badge " + badge[1], badge[0]));
+      });
+      head.appendChild(el("span", "automation-job-name", String(item.job_id || "")));
+      card.appendChild(head);
+      var summary = String(item.summary || "").trim();
+      if (summary) card.appendChild(el("p", "automation-summary", summary));
+      if (failed && item.last_error) card.appendChild(el("p", "automation-error", "사유: " + item.last_error));
+      var sources = (item.sources || []).filter(function (url) {
+        return safeHttpUrl(url);
+      });
+      if (sources.length) {
+        var sourceBox = el("p", "automation-sources");
+        sources.slice(0, 5).forEach(function (url, index) {
+          if (index > 0) sourceBox.appendChild(document.createTextNode(" · "));
+          sourceBox.appendChild(sourceLink(url));
+        });
+        card.appendChild(sourceBox);
+      }
+      var meta = [];
+      if (item.checked_at) meta.push("확인 " + fmtStamp(item.checked_at));
+      if (item.created_at) meta.push("보고 " + fmtStamp(item.created_at));
+      if (item.run_key) meta.push("회차 " + item.run_key);
+      card.appendChild(el("p", "task-meta", meta.join(" · ")));
+      list.appendChild(card);
+    });
+  }
+
+  async function refreshAutomation() {
+    if (!state.token) return;
+    var panel = $("automation-panel");
+    if (!panel) return;
+    try {
+      var data = await api("/api/automation/results?limit=20");
+      state.automation = {
+        available: true,
+        counts: data.counts || {},
+        jobs: data.jobs || [],
+        results: data.results || [],
+        serverTime: data.server_time || "",
+      };
+      renderAutomation();
+    } catch (error) {
+      if (error.status === 404) {
+        // 옛 릴레이(Phase 3 이전): 부이 현황 섹션을 조용히 숨긴다.
+        state.automation = { available: false, counts: {}, jobs: [], results: [], serverTime: "" };
+        renderAutomation();
+        return;
+      }
+      if (error.status !== 401) {
+        var status = $("automation-status");
+        if (status) status.textContent = "부이 자동화 현황을 불러오지 못했어요.";
+      }
+    }
   }
 
   async function approveTask(taskId, button) {

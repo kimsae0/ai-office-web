@@ -1332,3 +1332,160 @@ html[data-wide] .send-card {
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---------------------------------------------------------------- 부이 자동화 현황 (Phase 3) */
+.automation-section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.automation-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.automation-head .section-title {
+  margin: 0;
+}
+.automation-counts {
+  margin-top: 8px;
+}
+.automation-count.status-changed {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+}
+.automation-count.status-failed {
+  background: #fdecea;
+  color: var(--danger);
+}
+.automation-count.status-urgent {
+  background: #fff4d6;
+  color: #8a6100;
+}
+.automation-last {
+  margin: 8px 0 0;
+}
+.automation-subtitle {
+  margin: 14px 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.automation-jobs,
+.automation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.automation-job {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border-left: 3px solid var(--line);
+}
+.automation-job.is-failing {
+  border-left-color: var(--danger);
+  background: #fffafa;
+}
+.automation-job-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.automation-job-name {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-all;
+}
+.automation-job-success {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.automation-job-meta {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  word-break: break-word;
+}
+.automation-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-left: 3px solid #d9dbd7;
+}
+.automation-item.is-changed {
+  border-left-color: var(--pickle-600);
+}
+.automation-item.is-failed {
+  border-left-color: var(--danger);
+}
+.automation-item-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.automation-badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ebebe7;
+  color: #5f646b;
+  white-space: nowrap;
+}
+.automation-badge.changed {
+  background: var(--pickle-50);
+  color: var(--pickle-600);
+}
+.automation-badge.same {
+  background: #ebebe7;
+  color: #5f646b;
+}
+.automation-badge.bad {
+  background: #fdecea;
+  color: var(--danger);
+}
+.automation-badge.urgent {
+  background: #fff4d6;
+  color: #8a6100;
+}
+.automation-badge.decide {
+  background: var(--muse-50);
+  color: var(--muse-600);
+}
+.automation-summary {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.automation-error {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.automation-sources {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  word-break: break-all;
+}
+.automation-source {
+  color: var(--muse-600);
+  text-decoration: underline;
+}

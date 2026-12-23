@@ -200,6 +200,22 @@
 
           <p id="task-empty" class="empty" hidden>아직 키링 업무가 없어요.</p>
           <ul id="task-list" class="task-list"></ul>
+
+          <!-- 부이 자동화 현황 (Phase 3) — 옛 릴레이(404)면 숨겨 둔다 -->
+          <section id="automation-panel" class="automation-section" hidden>
+            <div class="automation-head">
+              <h2 class="section-title">🤖 부이 자동화 현황</h2>
+              <span id="automation-status" class="hint small"></span>
+            </div>
+            <div id="automation-counts" class="task-counts automation-counts" aria-label="부이 자동화 집계"></div>
+            <p id="automation-last" class="hint small automation-last"></p>
+            <h3 class="automation-subtitle">작업별 마지막 성공 · 실패</h3>
+            <p id="automation-jobs-empty" class="empty small" hidden>아직 부이 작업 기록이 없어요.</p>
+            <ul id="automation-jobs" class="automation-jobs"></ul>
+            <h3 class="automation-subtitle">최근 실행</h3>
+            <p id="automation-empty" class="empty small" hidden>아직 부이 자동화 보고가 없어요.</p>
+            <ul id="automation-list" class="automation-list"></ul>
+          </section>
         </section>
       </main>
     </section>

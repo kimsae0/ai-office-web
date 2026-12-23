@@ -63,7 +63,7 @@
     taskAlerts: [],
     taskPolls: [],
     taskFilter: "all",
-    automation: { available: null, counts: {}, jobs: [], results: [], serverTime: "" },
+    automation: { available: null, counts: {}, jobs: [], results: [], commandJobs: [], serverTime: "" },
     attachments: [],
     pendingSends: [],
     acked: {},
@@ -1446,6 +1446,13 @@
 
   // ------------------------------------------------------------------ 부이 자동화 현황 (Phase 3)
   var AUTOMATION_OUTCOME_LABEL = { ok: "정상", no_change: "변동없음", failed: "실패" };
+  var AUTOMATION_COMMAND_STATUS_LABEL = {
+    pending: "수락 대기",
+    claimed: "처리 중",
+    completed: "완료",
+    failed: "실패",
+    dead_letter: "만료",
+  };
 
   function fmtStamp(iso) {
     if (!iso) return "";
@@ -1564,6 +1571,43 @@
       });
     }
 
+    var commandJobs = auto.commandJobs || [];
+    var commandsList = $("automation-commands");
+    var commandsEmpty = $("automation-commands-empty");
+    if (commandsEmpty) commandsEmpty.hidden = commandJobs.length > 0;
+    if (commandsList) {
+      clear(commandsList);
+      commandJobs.forEach(function (job) {
+        var cmdStatus = String(job.latest_status || "");
+        var cmdBad = cmdStatus === "failed" || cmdStatus === "dead_letter";
+        var card = el("li", "automation-job" + (cmdBad ? " is-failing" : ""));
+        var head = el("div", "automation-job-head");
+        head.appendChild(el("span", "automation-job-name", String(job.job_id || "")));
+        head.appendChild(
+          el(
+            "span",
+            "automation-badge " + (cmdBad ? "bad" : cmdStatus === "completed" ? "same" : "changed"),
+            AUTOMATION_COMMAND_STATUS_LABEL[cmdStatus] || cmdStatus || "-"
+          )
+        );
+        if (job.paused === true) head.appendChild(el("span", "automation-badge urgent", "일시중지"));
+        if (Number(job.overdue_count || 0) > 0) {
+          head.appendChild(el("span", "automation-badge bad", "미수락 " + Number(job.overdue_count) + "건"));
+        }
+        card.appendChild(head);
+        var meta = [];
+        meta.push("최근 지시 " + (job.latest_action || "-") + " (" + (job.latest_command_id || "-") + ")");
+        meta.push(job.vooy_schedule_id ? "예약 ID " + String(job.vooy_schedule_id) : "예약 ID 없음");
+        if (job.active_command_id) {
+          meta.push("진행 중 " + job.active_command_id + " (" + (job.active_status || "-") + ")");
+        }
+        if (job.last_completed_at) meta.push("완료 " + fmtStamp(job.last_completed_at));
+        if (job.last_failed_at) meta.push("실패 " + fmtStamp(job.last_failed_at));
+        card.appendChild(el("p", "automation-job-meta", meta.join(" · ")));
+        commandsList.appendChild(card);
+      });
+    }
+
     var list = $("automation-list");
     var empty = $("automation-empty");
     if (empty) empty.hidden = results.length > 0;
@@ -1615,13 +1659,14 @@
         counts: data.counts || {},
         jobs: data.jobs || [],
         results: data.results || [],
+        commandJobs: (data.commands && data.commands.jobs) || [],
         serverTime: data.server_time || "",
       };
       renderAutomation();
     } catch (error) {
       if (error.status === 404) {
         // 옛 릴레이(Phase 3 이전): 부이 현황 섹션을 조용히 숨긴다.
-        state.automation = { available: false, counts: {}, jobs: [], results: [], serverTime: "" };
+        state.automation = { available: false, counts: {}, jobs: [], results: [], commandJobs: [], serverTime: "" };
         renderAutomation();
         return;
       }

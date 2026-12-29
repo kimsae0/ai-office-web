@@ -70,6 +70,10 @@ window.AI_OFFICE_CONFIG = {
 ```
 
 - 세션 토큰은 `sessionStorage` 에만 저장합니다(탭을 닫으면 사라짐).
+- 답변(25초)·피드(28초) 폴링은 조건부 GET(`ETag` → `If-None-Match` → `304 Not Modified`)을 씁니다.
+  바뀐 것이 없으면 빈 본문 304만 받아 화면을 다시 그리지 않고, `send`·`ack`·`interject`·안건 변경 등
+  쓰기 요청이 성공하거나 로그아웃하면 쌓인 ETag 를 비워 다음 폴링이 200 으로 새 내용을 받게 합니다.
+  (릴레이 CORS `allow_headers` 에 `If-None-Match`, `expose_headers` 에 `ETag` 필요)
 - 401 이 오면 자동으로 로그인 화면으로 돌아갑니다.
 - 모바일 390px 우선, 넓은 화면(1100px 이상)에서는 `html[data-wide]` 로 폭을 넓히고,
   하단은 `env(safe-area-inset-bottom)` 을 반영합니다.

@@ -159,16 +159,29 @@
   }
   ApiError.prototype = Object.create(Error.prototype);
 
+  // 조건부 GET(ETag/304) 캐시 — GET 경로(쿼리 포함)별로 마지막에 받은 ETag. 메모리에만 둔다.
+  //  - 다음 폴링에 If-None-Match 로 보내, 바뀐 것이 없으면 서버가 304(빈 본문)로 답하게 한다.
+  //  - 쓰기 요청(send·reply·ack·interject·안건 변경 등)이나 로그아웃/401 뒤에는 비운다.
+  var etagCache = {};
+
+  function clearEtags() {
+    etagCache = {};
+  }
+
   async function api(path, options) {
     var opts = options || {};
+    var method = String(opts.method || "GET").toUpperCase();
+    var isGet = method === "GET";
+    if (isGet && opts.force) delete etagCache[path];
     var headers = { Accept: "application/json" };
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     if (opts.auth !== false && state.token) headers.Authorization = "Bearer " + state.token;
+    if (isGet && etagCache[path]) headers["If-None-Match"] = etagCache[path];
 
     var response;
     try {
       response = await fetch(baseUrl() + path, {
-        method: opts.method || "GET",
+        method: method,
         headers: headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         credentials: "omit",
@@ -177,6 +190,16 @@
     } catch (error) {
       throw new ApiError("서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", 0, null);
     }
+
+    // 304 Not Modified — 바뀐 내용이 없다. 본문이 없으니 JSON 을 파싱하지 않고
+    // 호출자에게 그대로 알린다(오류로 취급하지 않는다).
+    if (isGet && response.status === 304) {
+      return { notModified: true };
+    }
+
+    // 상태를 바꾸는 요청이 성공하면 모아 둔 ETag 를 비워, 다음 폴링이 200 으로
+    // 새 내용을 받게 한다(화면이 액션 직후 바로 갱신된다).
+    if (!isGet && response.ok) clearEtags();
 
     var data = null;
     try {
@@ -195,6 +218,11 @@
         response.status,
         data
       );
+    }
+    if (isGet) {
+      var etag = response.headers.get("ETag");
+      if (etag) etagCache[path] = etag;
+      else delete etagCache[path];
     }
     return data || {};
   }
@@ -241,6 +269,7 @@
     state.feed = [];
     state.pendingSends = [];
     state.acked = {};
+    clearEtags();
   }
 
   function signOut() {
@@ -653,6 +682,11 @@
     if (!state.token) return;
     try {
       var data = await api("/api/muse-chat/replies?limit=50");
+      if (data && data.notModified) {
+        // 304: 바뀐 답변 없음 — 보이던 목록 그대로 둔다. 실패했던 ack 가 있으면 조용히 다시 시도한다.
+        ackVisibleReplies();
+        return;
+      }
       state.replies = data.items || [];
       var repliedIds = {};
       state.replies.forEach(function (item) {
@@ -738,6 +772,11 @@
     var status = $("room-status");
     try {
       var data = await api("/api/agent-chat/feed?limit=100");
+      if (data && data.notModified) {
+        // 304: 바뀐 내용 없음 — 기존에 그린 화면은 그대로 두고 동기화 시각만 갱신한다.
+        if (status) status.textContent = "동기화 " + fmtTime(new Date().toISOString()) + " · 변경 없음";
+        return;
+      }
       state.feed = data.items || [];
       state.signal = data.signal || {};
       state.meetings = data.meetings || [];
@@ -1328,7 +1367,7 @@
   }
 
   // ------------------------------------------------------------------ 탭4: 키링 업무
-  async function refreshTasks() {
+  async function refreshTasks(force) {
     if (!state.token) return;
     var status = $("tasks-status");
     var query = "?limit=100";
@@ -1336,7 +1375,7 @@
       query += "&status=" + encodeURIComponent(state.taskFilter);
     }
     try {
-      var data = await api("/api/admin/tasks" + query);
+      var data = await api("/api/admin/tasks" + query, { force: Boolean(force) });
       state.tasks = data.tasks || [];
       state.taskCounts = data.counts || {};
       state.taskAlerts = data.notifications || [];
@@ -1720,7 +1759,7 @@
       switchTab("tasks");
     });
     $("tasks-refresh").addEventListener("click", function () {
-      refreshTasks();
+      refreshTasks(true);
     });
     $("task-filters").addEventListener("click", function (event) {
       var button = event.target.closest("[data-task-filter]");
